@@ -6,5 +6,5 @@
 - The IMAP server filters new UIDs by the watches' senders and subject keywords before the app fetches any candidates. MailHawk only reads the body for a candidate that needs a body check. It starts with new arrivals, resumes from its UID checkpoint, and reports a new baseline if UIDVALIDITY changes.
 - `src/shared/` defines the UI state and API types. `src/preload/` exposes the restricted state bridge, and `src/renderer/` contains the intentionally minimal session list.
 - Put `.env` with `MAIL_USER` and `MAIL_PASSWORD` in Electron's user data directory, typically `%APPDATA%\MailHawk`. The watches are built in. Keep passwords, message bodies, and tokenized URLs out of logs and test fixtures.
-- Closing the window hides it while the inbox watcher keeps running. The tray icon lives at `assets/tray.png`. Its right-click menu shows the window or quits the app and stops the watcher.
+- Closing the window hides it while the inbox watcher keeps running. Matches show in the session list and trigger a Windows notification through the tray icon at `assets/tray.png`. Its right-click menu shows the window or quits the app and stops the watcher.
 - Treat `reference/` as outside the application.

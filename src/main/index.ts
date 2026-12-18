@@ -29,6 +29,9 @@ function addMatch(match: MatchNotification) {
   matches.set(match.key, match);
   publish({ matches: [...matches.values()].reverse()
     .sort((a, b) => b.receivedAt.localeCompare(a.receivedAt)) });
+  if (process.platform === "win32") {
+    tray?.displayBalloon({ title: "MailHawk", content: match.subject });
+  }
 }
 
 function showWindow() {
