@@ -2,7 +2,7 @@ import { app, BrowserWindow, ipcMain, Menu, session, Tray } from "electron";
 import { join } from "node:path";
 import type { MailHawkState, MatchNotification } from "../shared/state";
 import { checkpointFile } from "./checkpoint";
-import { loadConfig } from "./config";
+import { loadCredentials } from "./config";
 import { connectUniMail } from "./unimail";
 import { watchInbox } from "./watch-inbox";
 
@@ -79,9 +79,9 @@ async function start() {
   await window.loadFile(join(__dirname, "../renderer/index.html"));
 
   const directory = app.getPath("userData");
-  let config;
+  let credentials;
   try {
-    config = await loadConfig(directory);
+    credentials = await loadCredentials(directory);
   } catch (error) {
     setStatus(error instanceof Error ? error.message : "Could not read MailHawk configuration.");
     return;
@@ -89,9 +89,9 @@ async function start() {
   if (quitting) return;
 
   watcher = watchInbox({
-    config,
+    account: credentials.user,
     checkpoints: checkpointFile(join(directory, "inbox-checkpoint.json")),
-    connect: () => connectUniMail(config.credentials),
+    connect: () => connectUniMail(credentials),
     onStatus: setStatus,
     onMatch: addMatch,
   });

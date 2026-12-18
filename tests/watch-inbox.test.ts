@@ -1,26 +1,23 @@
 import assert from "node:assert/strict";
 import { setImmediate } from "node:timers/promises";
 import { test } from "node:test";
-import { parseRules } from "../src/domain/rules";
+import { registrationAnnouncement } from "../src/domain/watches/registration-announcement";
+import { surveyRegistration } from "../src/domain/watches/survey-registration";
 import type { Checkpoint, CheckpointStore } from "../src/main/checkpoint";
-import type { WatchConfig } from "../src/main/config";
 import type { InboxSession } from "../src/main/unimail";
 import { watchInbox } from "../src/main/watch-inbox";
 import type { MatchNotification } from "../src/shared/state";
 
-const config: WatchConfig = {
-  credentials: { user: "test-account", pass: "test-password" },
-  rules: parseRules([
-    { id: "header", subjectContains: "course update" },
-    { id: "body", sender: "courses@example.org", subjectContains: "course update", bodyContains: ["Python"] },
-  ]),
-};
+const account = "test-account";
+const announcement = "Anmeldung Programmierkurse SoSe 2027";
+const confirmation = "Survey registration confirmation";
 
 class FakeInbox implements InboxSession {
   nextUid = 5;
   uidValidity = "100";
-  subjects = new Map<number, string>([[4, "Course update"]]);
+  subjects = new Map<number, string>([[4, announcement]]);
   searchedAfter: number[] = [];
+  fetchedHeaders: number[] = [];
   fetchedBodies: number[] = [];
   failFetch = new Set<number>();
   openError?: Error;
@@ -39,25 +36,30 @@ class FakeInbox implements InboxSession {
   onDisconnect(listener: () => void) {
     this.disconnect = listener;
   }
-  async searchAfter(lastUid: number) {
+  async scanAfter(lastUid: number) {
     this.searchedAfter.push(lastUid);
-    return [...this.subjects.keys()].filter((uid) => uid > lastUid).sort((a, b) => a - b);
+    const throughUid = Math.max(lastUid, ...this.subjects.keys());
+    const candidates = [...this.subjects.entries()]
+      .filter(([uid, subject]) => uid > lastUid && subject !== "Unrelated")
+      .map(([uid]) => uid).sort((a, b) => a - b);
+    return { throughUid, candidates };
   }
   async headers(uid: number) {
+    this.fetchedHeaders.push(uid);
     this.beforeHeaders?.();
     if (this.failFetch.has(uid)) throw new Error("Fetch interrupted.");
     const subject = this.subjects.get(uid);
     if (subject === undefined) return undefined;
     return {
       sender: "Courses",
-      senderAddresses: ["courses@example.org"],
+      senderAddresses: [subject === confirmation ? surveyRegistration.sender : registrationAnnouncement.sender],
       subject,
       receivedAt: "2026-12-17T09:00:00.000Z",
     };
   }
   async body(uid: number) {
     this.fetchedBodies.push(uid);
-    return "Winter Python course";
+    return "Registration for programming courses, summer semester 2027. To complete this survey, follow the instructions.";
   }
   arrive(uid: number, subject: string) {
     this.subjects.set(uid, subject);
@@ -83,7 +85,7 @@ function harness(initial?: Checkpoint) {
     },
   };
   const start = (...sessions: FakeInbox[]) => watchInbox({
-    config,
+    account,
     checkpoints,
     connect: () => {
       const session = sessions.shift();
@@ -116,25 +118,28 @@ test("starts at UIDNEXT and serializes overlapping arrival events", async () => 
     inbox.beforeHeaders = () => {
       inbox.beforeHeaders = undefined;
       inbox.arrive(6, "Unrelated");
-      inbox.arrive(7, "Course update again");
+      inbox.arrive(7, confirmation);
+      inbox.arrive(8, "Unrelated");
     };
-    inbox.arrive(5, "Course update");
-    await until(() => fixture.matches.length === 2);
+    inbox.arrive(5, announcement);
+    await until(() => fixture.saved.at(-1)?.lastUid === 8);
     assert.deepEqual(fixture.matches.map(({ key }) => key), ["100:5", "100:7"]);
-    assert.deepEqual(inbox.fetchedBodies, [5, 7]);
-    assert.deepEqual(fixture.saved.map(({ lastUid }) => lastUid), [4, 5, 6, 7]);
+    assert.deepEqual(inbox.fetchedHeaders, [5, 7]);
+    assert.deepEqual(inbox.fetchedBodies, [7]);
+    assert.deepEqual(fixture.saved.map(({ lastUid }) => lastUid), [4, 5, 7, 8]);
   } finally {
     await watcher.stop();
   }
 });
 
 test("a failed fetch stays eligible on reconnect and a later launch only checks newer UIDs", async () => {
-  const fixture = harness({ account: config.credentials.user, uidValidity: "100", lastUid: 4 });
+  const fixture = harness({ account, uidValidity: "100", lastUid: 4 });
   const interrupted = new FakeInbox();
-  interrupted.subjects.set(5, "Course update");
+  interrupted.subjects.set(5, announcement);
+  interrupted.subjects.set(6, "Unrelated");
   interrupted.failFetch.add(5);
   const reconnected = new FakeInbox();
-  reconnected.subjects.set(5, "Course update");
+  reconnected.subjects.set(5, announcement);
   const firstRun = fixture.start(interrupted, reconnected);
   try {
     await until(() => fixture.matches.length === 1);
@@ -146,8 +151,8 @@ test("a failed fetch stays eligible on reconnect and a later launch only checks 
   }
 
   const afterRestart = new FakeInbox();
-  afterRestart.subjects.set(5, "Course update");
-  afterRestart.subjects.set(6, "New course update");
+  afterRestart.subjects.set(5, announcement);
+  afterRestart.subjects.set(6, confirmation);
   const secondRun = fixture.start(afterRestart);
   try {
     await until(() => fixture.matches.length === 2);
@@ -172,12 +177,12 @@ test("credential rejection stops without reconnecting", async () => {
 test("an inbox ID reset establishes a new baseline and reports the reset", async () => {
   const inbox = new FakeInbox();
   inbox.uidValidity = "200";
-  const fixture = harness({ account: config.credentials.user, uidValidity: "100", lastUid: 900 });
+  const fixture = harness({ account, uidValidity: "100", lastUid: 900 });
   const watcher = fixture.start(inbox);
   try {
     await until(() => fixture.statuses.some((status) => status.includes("reset the inbox IDs")));
-    assert.deepEqual(fixture.saved, [{ account: config.credentials.user, uidValidity: "200", lastUid: 4 }]);
-    inbox.arrive(5, "Course update");
+    assert.deepEqual(fixture.saved, [{ account, uidValidity: "200", lastUid: 4 }]);
+    inbox.arrive(5, announcement);
     await until(() => fixture.matches.length === 1);
     assert.equal(fixture.matches[0].key, "200:5");
   } finally {

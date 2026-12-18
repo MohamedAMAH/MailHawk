@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
 import { checkpointFile, CheckpointError } from "../src/main/checkpoint";
-import { loadConfig } from "../src/main/config";
+import { loadCredentials } from "../src/main/config";
 
 test("the checkpoint store replaces a saved checkpoint and rejects corrupt data", async () => {
   const directory = await mkdtemp(join(tmpdir(), "mailhawk-test-"));
@@ -24,17 +24,14 @@ test("the checkpoint store replaces a saved checkpoint and rejects corrupt data"
   }
 });
 
-test("configuration reads both files and reports syntax errors without echoing their contents", async () => {
+test("configuration only requires the UniMail credentials file", async () => {
   const directory = await mkdtemp(join(tmpdir(), "mailhawk-test-"));
   try {
-    await assert.rejects(loadConfig(directory), /Could not read \.env/);
+    await assert.rejects(loadCredentials(directory), /Could not read \.env/);
     await writeFile(join(directory, ".env"), 'MAIL_USER=test-account\nMAIL_PASSWORD="test#password"\n');
-    await writeFile(join(directory, "rules.json"), '[{"id":"course","subjectContains":"Course Update"}]');
-    const config = await loadConfig(directory);
-    assert.deepEqual(config.credentials, { user: "test-account", pass: "test#password" });
-    assert.equal(config.rules[0].subjectContains, "course update");
-    await writeFile(join(directory, "rules.json"), "{bad json");
-    await assert.rejects(loadConfig(directory), /Fix the JSON syntax in .*rules\.json/);
+    assert.deepEqual(await loadCredentials(directory), { user: "test-account", pass: "test#password" });
+    await writeFile(join(directory, ".env"), "MAIL_USER=test-account\n");
+    await assert.rejects(loadCredentials(directory), /Set MAIL_USER and MAIL_PASSWORD/);
   } finally {
     await rm(directory, { recursive: true, force: true });
   }

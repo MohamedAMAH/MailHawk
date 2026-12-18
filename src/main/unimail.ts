@@ -1,17 +1,20 @@
 import { ImapFlow } from "imapflow";
 import { simpleParser } from "mailparser";
-import type { MessageHeaders } from "../domain/rules";
+import { courseWatches, type MessageHeaders } from "../domain/watches";
 import type { Credentials } from "./config";
 
 export interface InboxSession {
   open(): Promise<{ uidValidity: string; nextUid: number }>;
   onChange(listener: () => void): void;
   onDisconnect(listener: () => void): void;
-  searchAfter(lastUid: number): Promise<number[]>;
+  scanAfter(lastUid: number): Promise<{ throughUid: number; candidates: number[] }>;
   headers(uid: number): Promise<MessageHeaders | undefined>;
   body(uid: number): Promise<string | undefined>;
   close(): void;
 }
+
+const courseFilters = courseWatches.flatMap(({ sender, searchSubjects }) =>
+  searchSubjects.map((subject) => ({ from: sender, subject })));
 
 export function connectUniMail(credentials: Credentials): InboxSession {
   const client = new ImapFlow({
@@ -44,12 +47,21 @@ export function connectUniMail(credentials: Credentials): InboxSession {
         client.close();
       });
     },
-    async searchAfter(lastUid) {
-      if (lastUid === 0xffffffff) return [];
-      const result = await client.search({ uid: `${lastUid + 1}:*` }, { uid: true });
+    async scanAfter(lastUid) {
+      // Bound the search before it starts so arrivals during the search remain eligible.
+      const status = await client.status("INBOX", { uidNext: true });
+      if (!status || status.uidNext === undefined || !Number.isInteger(status.uidNext) || status.uidNext < 1) {
+        throw new Error("Missing inbox UID information.");
+      }
+      const throughUid = status.uidNext - 1;
+      if (throughUid <= lastUid) return { throughUid: lastUid, candidates: [] };
+      const result = await client.search({
+        uid: `${lastUid + 1}:${throughUid}`,
+        or: courseFilters,
+      }, { uid: true });
       if (!result) throw new Error("Could not search the inbox.");
-      // An IMAP range ending in * can return the highest UID even if it is below the lower bound.
-      return result.filter((uid) => uid > lastUid).sort((a, b) => a - b);
+      const candidates = result.filter((uid) => uid > lastUid && uid <= throughUid).sort((a, b) => a - b);
+      return { throughUid, candidates };
     },
     async headers(uid) {
       const message = await client.fetchOne(String(uid), { envelope: true, internalDate: true }, { uid: true });

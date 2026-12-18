@@ -1,12 +1,11 @@
 import { setTimeout as delay } from "node:timers/promises";
-import { matchHeaders, matchedRuleIds } from "../domain/rules";
+import { matchingWatches } from "../domain/watches";
 import type { MatchNotification } from "../shared/state";
 import { CheckpointError, type Checkpoint, type CheckpointStore } from "./checkpoint";
-import type { WatchConfig } from "./config";
 import type { InboxSession } from "./unimail";
 
 interface WatchOptions {
-  config: WatchConfig;
+  account: string;
   checkpoints: CheckpointStore;
   connect: () => InboxSession;
   onStatus: (status: string) => void;
@@ -23,7 +22,7 @@ function isAuthenticationFailure(error: unknown): boolean {
 }
 
 export function watchInbox({
-  config,
+  account,
   checkpoints,
   connect,
   onStatus,
@@ -55,7 +54,6 @@ export function watchInbox({
 
     let retryDelay = initialRetryDelay;
     let mailboxReset = false;
-    const account = config.credentials.user;
 
     while (!signal.aborted) {
       const inbox = connect();
@@ -96,8 +94,8 @@ export function watchInbox({
           }
 
           dirty = false;
-          const uids = await inbox.searchAfter(current.lastUid);
-          for (const uid of uids) {
+          const { throughUid, candidates } = await inbox.scanAfter(current.lastUid);
+          for (const uid of candidates) {
             if (signal.aborted || disconnected) break;
             if (uid <= current.lastUid) continue;
             const match = await checkMessage(inbox, current.uidValidity, uid);
@@ -109,10 +107,16 @@ export function watchInbox({
             if (match && !signal.aborted) onMatch(match);
           }
           if (!disconnected && !signal.aborted) {
+            if (throughUid > current.lastUid) {
+              const updated = { ...current, lastUid: throughUid };
+              await checkpoints.save(updated);
+              current = updated;
+              checkpoint = updated;
+            }
             retryDelay = initialRetryDelay;
             onStatus(mailboxReset
               ? "Watching INBOX. UniMail reset the inbox IDs, so watching from the new baseline."
-              : "Watching INBOX for matching messages.");
+              : "Watching for programming course registration emails.");
           }
         }
       } catch (error) {
@@ -152,15 +156,14 @@ export function watchInbox({
   async function checkMessage(inbox: InboxSession, uidValidity: string, uid: number) {
     const headers = await inbox.headers(uid);
     if (!headers) return undefined; // It was removed between SEARCH and FETCH.
-    const candidates = matchHeaders(config.rules, headers);
-    if (!candidates.length) return undefined;
-
-    let body: string | undefined;
-    if (candidates.some(({ bodyContains }) => bodyContains)) {
-      body = await inbox.body(uid);
-      if (body === undefined) return undefined;
+    const watches = matchingWatches(headers);
+    if (!watches.length) return undefined;
+    if (watches.every((watch) => watch.matchesBody)) {
+      const body = await inbox.body(uid);
+      if (body === undefined || !watches.some((watch) => watch.matchesBody?.(body))) {
+        return undefined;
+      }
     }
-    if (!matchedRuleIds(candidates, body).length) return undefined;
 
     return {
       key: `${uidValidity}:${uid}`,
