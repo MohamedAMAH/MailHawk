@@ -1,4 +1,4 @@
-import { app, BrowserWindow, ipcMain, session } from "electron";
+import { app, BrowserWindow, ipcMain, Menu, session, Tray } from "electron";
 import { join } from "node:path";
 import type { MailHawkState, MatchNotification } from "../shared/state";
 import { checkpointFile } from "./checkpoint";
@@ -9,6 +9,7 @@ import { watchInbox } from "./watch-inbox";
 const matches = new Map<string, MatchNotification>();
 let state: MailHawkState = { revision: 0, status: "Starting MailHawk…", matches: [] };
 let window: BrowserWindow | undefined;
+let tray: Tray | undefined;
 let watcher: ReturnType<typeof watchInbox> | undefined;
 let quitting = false;
 
@@ -30,9 +31,23 @@ function addMatch(match: MatchNotification) {
     .sort((a, b) => b.receivedAt.localeCompare(a.receivedAt)) });
 }
 
+function showWindow() {
+  if (!window || quitting) return;
+  if (window.isMinimized()) window.restore();
+  window.show();
+  window.focus();
+}
+
 async function start() {
   session.defaultSession.setPermissionRequestHandler((_contents, _permission, callback) => callback(false));
   session.defaultSession.setPermissionCheckHandler(() => false);
+  tray = new Tray(join(app.getAppPath(), "assets/tray.png"));
+  tray.setToolTip("MailHawk");
+  tray.setContextMenu(Menu.buildFromTemplate([
+    { label: "Show MailHawk", click: showWindow },
+    { label: "Quit MailHawk", click: () => app.quit() },
+  ]));
+
   window = new BrowserWindow({
     width: 720,
     height: 480,
@@ -48,6 +63,11 @@ async function start() {
   });
   window.webContents.setWindowOpenHandler(() => ({ action: "deny" }));
   window.webContents.on("will-navigate", (event) => event.preventDefault());
+  window.on("close", (event) => {
+    if (quitting) return;
+    event.preventDefault();
+    window?.hide();
+  });
   window.once("closed", () => { window = undefined; });
   ipcMain.handle("mailhawk:get-state", (event): MailHawkState => {
     if (!window || event.sender !== window.webContents ||
@@ -79,10 +99,7 @@ async function start() {
 }
 
 if (app.requestSingleInstanceLock()) {
-  app.on("second-instance", () => {
-    if (window?.isMinimized()) window.restore();
-    window?.focus();
-  });
+  app.on("second-instance", showWindow);
   app.on("window-all-closed", () => app.quit());
   app.on("before-quit", (event) => {
     quitting = true;
@@ -92,6 +109,7 @@ if (app.requestSingleInstanceLock()) {
     watcher = undefined;
     void activeWatcher.stop().catch(() => undefined).finally(() => app.quit());
   });
+  app.on("will-quit", () => tray?.destroy());
   void app.whenReady().then(start).catch(() => {
     console.error("Could not start the MailHawk window.");
     app.exit(1);
