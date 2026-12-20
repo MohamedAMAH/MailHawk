@@ -9,4 +9,5 @@
 - Put `.env` with `MAIL_USER` and `MAIL_PASSWORD` in Electron's user data directory, typically `%APPDATA%\MailHawk`. The watches are built in. Keep passwords, message bodies, and tokenized URLs out of logs and test fixtures.
 - Clicking X hides the window while the inbox watcher keeps running. The tray menu shows the window or quits the app and stops the watcher. Matches appear in the intercept log and trigger a Windows tray notification. The tray, window, and top bar use `assets/logo.png`, rendered from `assets/logo.svg`.
 - The `.impeccable/` folder and the `DESIGN.md` and `PRODUCT.md` files are local design materials and are ignored by Git.
+- MailHawk uses the [MIT License](LICENSE) with copyright credited to MohamedAMAH. Third-party dependencies and fonts carry their own licenses.
 - Treat `reference/` as outside the application.

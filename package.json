@@ -3,6 +3,7 @@
   "productName": "MailHawk",
   "version": "1.0.0",
   "description": "A desktop inbox watcher for TU Dortmund UniMail",
+  "license": "MIT",
   "private": true,
   "engines": {
     "node": ">=24"

@@ -179,7 +179,7 @@ npm test
 
 ## License
 
-This repository does not include a license file for MailHawk's source code.
+MailHawk was created by MohamedAMAH and is released under the [MIT License](LICENSE). You can use, modify, share, and sell the code. Keep the copyright and permission notices with any copy or substantial portion of the software.
 
 Bundled fonts are used under the SIL Open Font License:
 
