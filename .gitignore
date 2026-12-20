@@ -7,7 +7,7 @@
 # Compiled application files
 /dist/
 
-# Local design notes and Impeccable artifacts
-/.impeccable/
-/DESIGN.md
-/PRODUCT.md
+# Local design notes and artifacts
+.impeccable/
+DESIGN.md
+PRODUCT.md
