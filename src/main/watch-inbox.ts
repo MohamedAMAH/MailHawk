@@ -1,6 +1,6 @@
 import { setTimeout as delay } from "node:timers/promises";
 import { matchingWatches } from "../domain/watches";
-import type { MatchNotification } from "../shared/state";
+import type { ListenerPhase, MatchNotification } from "../shared/state";
 import { CheckpointError, type Checkpoint, type CheckpointStore } from "./checkpoint";
 import type { InboxSession } from "./unimail";
 
@@ -8,8 +8,10 @@ interface WatchOptions {
   account: string;
   checkpoints: CheckpointStore;
   connect: () => InboxSession;
-  onStatus: (status: string) => void;
+  onStatus: (status: string, phase: ListenerPhase) => void;
   onMatch: (match: MatchNotification) => void;
+  /** Called after each completed inbox check (on connect and on every server push). */
+  onChecked?: (at: Date) => void;
   waitToRetry?: (milliseconds: number, signal: AbortSignal) => Promise<void>;
 }
 
@@ -27,6 +29,7 @@ export function watchInbox({
   connect,
   onStatus,
   onMatch,
+  onChecked,
   waitToRetry = (milliseconds, signal) => delay(milliseconds, undefined, { signal }),
 }: WatchOptions) {
   const controller = new AbortController();
@@ -73,7 +76,7 @@ export function watchInbox({
       signal.addEventListener("abort", abortWait, { once: true });
 
       try {
-        onStatus("Connecting to UniMail…");
+        onStatus("Connecting to UniMail…", "connecting");
         const { uidValidity, nextUid } = await inbox.open();
         if (signal.aborted) return;
         let current: Checkpoint;
@@ -116,13 +119,14 @@ export function watchInbox({
             retryDelay = initialRetryDelay;
             onStatus(mailboxReset
               ? "Watching INBOX. UniMail reset the inbox IDs, so watching from the new baseline."
-              : "Watching for programming course registration emails.");
+              : "Watching for programming course registration emails.", "watching");
+            onChecked?.(new Date());
           }
         }
       } catch (error) {
         if (signal.aborted) return;
         if (isAuthenticationFailure(error)) {
-          onStatus("UniMail rejected sign-in. Check MAIL_USER and MAIL_PASSWORD in .env and restart MailHawk.");
+          onStatus("UniMail rejected sign-in. Check MAIL_USER and MAIL_PASSWORD in .env and restart MailHawk.", "stopped");
           return;
         }
         if (error instanceof CheckpointError) {
@@ -136,7 +140,7 @@ export function watchInbox({
       }
 
       if (signal.aborted) return;
-      onStatus(`UniMail connection interrupted. Retrying in ${retryDelay / 1_000} seconds.`);
+      onStatus(`UniMail connection interrupted. Retrying in ${retryDelay / 1_000} seconds.`, "retrying");
       try {
         await waitToRetry(retryDelay, signal);
       } catch (error) {
@@ -149,7 +153,7 @@ export function watchInbox({
 
   function reportCheckpointError(error: unknown) {
     if (!signal.aborted) {
-      onStatus(error instanceof CheckpointError ? error.message : "Could not read the inbox checkpoint.");
+      onStatus(error instanceof CheckpointError ? error.message : "Could not read the inbox checkpoint.", "stopped");
     }
   }
 

@@ -3,15 +3,137 @@
   <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
-    <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; base-uri 'none'; form-action 'none'">
+    <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; font-src 'self'; base-uri 'none'; form-action 'none'">
     <title>MailHawk</title>
     <link rel="stylesheet" href="styles.css">
     <script defer src="index.js"></script>
   </head>
-  <body>
-    <main>
-      <p id="status" role="status">Starting MailHawk…</p>
-      <ol id="matches" aria-label="Matched messages" aria-live="polite"></ol>
+  <body data-phase="starting" class="is-booting">
+    <header class="bar">
+      <p class="mark">
+        <img class="mark-icon" src="logo.png" alt="" width="24" height="24">
+        <span class="mark-name" id="mark-name">MailHawk</span>
+      </p>
+      <dl class="bar-tele">
+        <div>
+          <dt>Link</dt>
+          <dd class="link-value">unimail:993 TLS</dd>
+        </div>
+        <div>
+          <dt>Local</dt>
+          <dd><time id="clock">--:--:--</time></dd>
+        </div>
+      </dl>
+    </header>
+
+    <main class="deck">
+      <section class="scope-bay" aria-label="Inbox scope">
+        <div class="scope" id="scope">
+          <svg class="scope-svg" viewBox="-110 -110 220 220" aria-hidden="true" focusable="false">
+            <defs>
+              <clipPath id="disc-clip"><circle r="98"/></clipPath>
+            </defs>
+            <g id="bearing-ticks" class="bearing-ticks"></g>
+            <circle class="disc" r="98"/>
+            <g clip-path="url(#disc-clip)">
+              <g class="contours">
+                <g class="contour-drift" id="contours"></g>
+              </g>
+              <g class="rolling">
+                <circle class="roll" r="98"/>
+                <circle class="roll roll-2" r="98"/>
+                <circle class="roll roll-3" r="98"/>
+              </g>
+              <g class="range-rings">
+                <circle id="ring-1d" r="40"/>
+                <circle id="ring-1w" r="66"/>
+                <circle id="ring-1m" r="74"/>
+                <circle id="ring-6m" r="90"/>
+              </g>
+              <line class="cross" x1="-98" y1="0" x2="98" y2="0"/>
+              <line class="cross" x1="0" y1="-98" x2="0" y2="98"/>
+              <g id="contacts"></g>
+              <circle id="push-ring" class="push-ring" r="98"/>
+            </g>
+            <circle class="disc-edge" r="98"/>
+            <g class="bearing-labels">
+              <text x="0" y="-115">N</text>
+              <text x="115" y="3">E</text>
+              <text x="0" y="122">S</text>
+              <text x="-115" y="3">W</text>
+            </g>
+            <g class="range-labels">
+              <text id="label-1d" x="3" y="-42">1D</text>
+              <text id="label-1w" x="3" y="-68">1W</text>
+              <text id="label-1m" x="3" y="-64">1M</text>
+              <text id="label-6m" x="3" y="-80">6M</text>
+            </g>
+            <circle class="hub" r="3"/>
+            <line class="strike" x1="-70" y1="70" x2="70" y2="-70"/>
+          </svg>
+          <div class="sweep" id="sweep" aria-hidden="true"></div>
+        </div>
+        <p class="scope-caption">
+          <span class="caption-state" id="caption-state">Standing by</span>
+          <span class="caption-sub">Range = message age</span>
+        </p>
+      </section>
+
+      <section class="ops">
+        <div class="status-block">
+          <h1 class="phase" id="phase">Starting</h1>
+          <p class="status" id="status" role="status">Starting MailHawk…</p>
+        </div>
+
+        <dl class="tele">
+          <div>
+            <dt>Listening for</dt>
+            <dd><time id="uptime">--:--:--</time></dd>
+          </div>
+          <div>
+            <dt>Since last sync</dt>
+            <dd><time id="since-sync">--:--</time></dd>
+          </div>
+          <div>
+            <dt>Intercepts</dt>
+            <dd id="intercept-count">00</dd>
+          </div>
+        </dl>
+
+        <figure class="trace-bay">
+          <canvas class="trace" id="trace" aria-label="Link trace: the last 60 minutes of server syncs and intercepts" role="img"></canvas>
+          <figcaption class="trace-legend">
+            <span class="legend-sync">Server sync</span>
+            <span class="legend-hit">Intercept</span>
+            <span class="legend-span">60 min</span>
+          </figcaption>
+        </figure>
+
+        <section class="log" aria-labelledby="log-title">
+          <h2 class="log-title" id="log-title">Intercepts</h2>
+          <ol class="entries" id="entries"></ol>
+          <p class="empty" id="empty">
+            <strong id="empty-title">No intercepts yet.</strong>
+            <span id="empty-detail">MailHawk flags the programming course emails the moment they land.</span>
+          </p>
+        </section>
+      </section>
     </main>
+
+    <template id="entry-template">
+      <li class="entry">
+        <span class="pip" aria-hidden="true"></span>
+        <time class="entry-time"></time>
+        <div class="entry-body">
+          <strong class="subject"></strong>
+          <span class="sender"></span>
+        </div>
+        <button class="entry-open" type="button" aria-label="Open webmail" title="Open webmail">
+          <svg viewBox="0 0 16 16" aria-hidden="true" focusable="false">
+            <path d="M5 11 11 5M6.5 5H11v4.5"/>
+          </svg>
+        </button>
+      </li>
+    </template>
   </body>
 </html>

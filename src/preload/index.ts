@@ -8,6 +8,7 @@ const mailhawk: MailHawkApi = {
     ipcRenderer.on("mailhawk:state-changed", forward);
     return () => { ipcRenderer.removeListener("mailhawk:state-changed", forward); };
   },
+  openWebmail: () => ipcRenderer.invoke("mailhawk:open-webmail"),
 };
 
 contextBridge.exposeInMainWorld("mailhawk", mailhawk);

@@ -1,7 +1,7 @@
 {
   "name": "mailhawk",
   "productName": "MailHawk",
-  "version": "0.1.0",
+  "version": "1.0.0",
   "description": "A desktop inbox watcher for TU Dortmund UniMail",
   "private": true,
   "engines": {
@@ -19,6 +19,8 @@
     "mailparser": "3.15.5"
   },
   "devDependencies": {
+    "@fontsource-variable/bricolage-grotesque": "5.3.2",
+    "@fontsource-variable/spline-sans-mono": "5.3.1",
     "@types/mailparser": "3.9.0",
     "@types/node": "26.6.12",
     "electron": "45.8.1",
